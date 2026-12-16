@@ -1,0 +1,12 @@
+#!/bin/sh
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+# Mainline DSA exposes the five switch ports as wan and lan1..lan4.
+ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
+
+board_config_flush
+
+exit 0
