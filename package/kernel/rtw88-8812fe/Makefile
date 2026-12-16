@@ -13,7 +13,7 @@ endef
 define KernelPackage/rtw88-8812fe
   SUBMENU:=Wireless Drivers
   TITLE:=Realtek RTL8812FE PCIe support (in-kernel rtw88)
-  DEPENDS:=@TARGET_rtl819x
+  DEPENDS:=@TARGET_rtl819x +@DRIVER_11AC_SUPPORT
   FILES:= \
 	$(LINUX_DIR)/lib/crypto/libarc4.ko \
 	$(LINUX_DIR)/net/wireless/cfg80211.ko \
