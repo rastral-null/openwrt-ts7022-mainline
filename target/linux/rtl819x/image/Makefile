@@ -2,10 +2,9 @@
 #
 # Images for Realtek RTL819x routers.
 #
-# The stock Realtek bootcode is not U-Boot. It expects a kernel wrapped in a
-# 64-byte cvimg header (tools/cvimg) with a board specific signature. The
-# kernel payload is compressed and wrapped by lzma-loader, which the bootcode
-# loads at CVIMG_LOADER_START_ADDR and jumps to.
+# The board now boots through U-Boot: the kernel partition contains a FIT
+# image (LZMA-compressed Linux 7.4 kernel + external TS-7022 DTB) loaded and
+# started with U-Boot bootm.
 
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/image.mk
@@ -61,16 +60,17 @@ define Build/rootfs-chksum
 	$(TOPDIR)/scripts/rtl819x-rootfs-chksum.py $@
 endef
 
-# One file for flash from 0x30000: kernel | 0xff padding | rootfs + checksum.
-define Build/ts7022-full
-	$(TOPDIR)/scripts/ts7022-full-image.py $(IMAGE_KERNEL) $(IMAGE_ROOTFS) $@
+# Build the FIT kernel image from the raw Linux binary and the board DTB.
+define Build/ts7022-fit
+	$(TOPDIR)/scripts/ts7022-fit-image.py $@ \
+		$(LINUX_DIR)/arch/mips/boot/dts/realtek/transerv_ts7022.dtb \
+		$@.new $(STAGING_DIR_HOST)/bin/lzma $(STAGING_DIR_HOST)/bin/mkimage
+	mv $@.new $@
 endef
 
-# Split the full image into KM70/RM70 records for the bootloader TFTP recovery.
-define Build/ts7022-tftp
-	$(TOPDIR)/scripts/ts7022-full-image.py $(IMAGE_KERNEL) $(IMAGE_ROOTFS) $@.full
-	$(TOPDIR)/scripts/ts7022-tftp-image.py $@.full $@
-	rm -f $@.full
+# One file for the firmware area from 0xa0000: FIT | 0xff padding | rootfs + checksum.
+define Build/ts7022-full
+	$(TOPDIR)/scripts/ts7022-full-image.py $(IMAGE_KERNEL) $(IMAGE_ROOTFS) $@
 endef
 
 define Device/Default
@@ -79,15 +79,14 @@ define Device/Default
   SUPPORTED_DEVICES := $(subst _,$(comma),$(1))
   BLOCKSIZE := 64k
   CVIMG_ROOTFS_BURN_ADDR := 0
-  CMDLINE := console=ttyS0,38400n8 root=/dev/mtdblock2 rootfstype=squashfs rootwait
-  KERNEL := kernel-bin | lzma | loader-cmdline-compile | cvimg-custom
-  KERNEL_INITRAMFS := kernel-bin | lzma | loader-cmdline-compile | cvimg-custom
-  IMAGES := sysupgrade.bin kernel.bin rootfs.bin full.bin tftp-factory.bin
+  CMDLINE := console=ttyS0,38400n8 root=/dev/mtdblock4 rootfstype=squashfs rootwait
+  KERNEL := kernel-bin | ts7022-fit
+  KERNEL_INITRAMFS := kernel-bin | ts7022-fit
+  IMAGES := sysupgrade.bin kernel.bin rootfs.bin full.bin
   IMAGE/sysupgrade.bin := ts7022-full | append-metadata
   IMAGE/kernel.bin := append-kernel
   IMAGE/rootfs.bin := append-rootfs | rootfs-chksum
   IMAGE/full.bin := ts7022-full
-  IMAGE/tftp-factory.bin := ts7022-tftp
 endef
 
 include $(SUBTARGET).mk

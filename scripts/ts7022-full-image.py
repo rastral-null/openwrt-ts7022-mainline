@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Build one TS-7022 flash image starting at flash offset 0x30000.
+"""Build one TS-7022 firmware image starting at flash offset 0xa0000.
 
-    kernel (cvimg KM70) | 0xFF padding to 0x240000 | rootfs (squashfs + checksum)
-    flash 0x030000 ...                               flash 0x270000 ...
+    kernel FIT | 0xFF padding to 0x280000 | rootfs (squashfs + checksum)
+    flash 0x0a0000 ...                       flash 0x320000 ...
 
-The kernel partition is 0x30000..0x270000 (0x240000) and the rootfs partition
-is 0x270000..0x600000 (0x390000). The bootloader looks for the kernel at
-0x30000 and the root filesystem at 0x270000, so the rootfs cannot be placed
-directly after the kernel.
+The kernel partition is 0xa0000..0x320000 (0x280000) and the rootfs partition
+is 0x320000..0x6b0000 (0x390000). The rootfs cannot be placed directly after
+the kernel because the partitions are separate.
 
 The rootfs checksum trailer is prepared with the same algorithm as
 scripts/rtl819x-rootfs-chksum.py.
@@ -18,11 +17,9 @@ import struct
 import subprocess
 import sys
 
-KERNEL_MAX = 0x240000
+KERNEL_MAX = 0x280000
 ROOTFS_MAX = 0x390000
-SIGNATURE = b"KM70"
-LOAD_ADDR = 0x80A00000
-BURN_ADDR = 0x30000
+FIT_MAGIC = b"\xd0\x0d\xfe\xed"
 
 
 def checksum(data):
@@ -38,16 +35,12 @@ def main():
     kern_path, root_path, out_path = sys.argv[1:]
 
     kern = open(kern_path, "rb").read()
-    if kern[:4] != SIGNATURE:
-        sys.exit("kernel has no KM70 signature: %r" % kern[:4])
-    if len(kern) < 16:
-        sys.exit("kernel is shorter than the cvimg header")
-    sig, load, burn, klen = struct.unpack(">4sIII", kern[:16])
-    if sig != SIGNATURE or load != LOAD_ADDR or burn != BURN_ADDR:
-        sys.exit("bad cvimg header: %r load=%#x burn=%#x" %
-                 (sig, load, burn))
-    if 16 + klen > len(kern):
-        sys.exit("header length %#x exceeds file size %#x" % (klen, len(kern)))
+    if len(kern) < 40 or kern[:4] != FIT_MAGIC:
+        sys.exit("kernel is not a FIT image: %r" % kern[:4])
+    total = struct.unpack(">I", kern[4:8])[0]
+    if total != len(kern):
+        sys.exit("FIT size field %#x does not match file size %#x" %
+                 (total, len(kern)))
     if len(kern) > KERNEL_MAX:
         sys.exit("kernel %d bytes exceeds partition %d" % (len(kern), KERNEL_MAX))
 

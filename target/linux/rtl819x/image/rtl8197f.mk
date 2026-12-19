@@ -4,20 +4,17 @@
 
 # TRANSERV TS-7022 (MTS) - RTL8197F-VG, 128 MB RAM, 16 MB SPI-NOR.
 #
-# The bootloader looks for the kernel at 0x30000 and the rootfs at 0x270000.
-# The kernel partition is 0x240000 bytes, the rootfs partition is 0x390000
-# bytes. The "KM70" signature was taken from the stock flash layout.
+# New layout: u-boot-spl 0x0..0x20000, factory 0x20000..0x30000 (RO),
+# u-boot 0x30000..0xa0000, kernel 0xa0000..0x320000 (0x280000),
+# rootfs 0x320000..0x6b0000 (0x390000), rootfs_data 0x6b0000..0x1000000.
+# The kernel partition holds the U-Boot FIT image (no legacy cvimg header).
 define Device/transerv_ts7022
   SOC := rtl8197f
   DEVICE_VENDOR := TRANSERV
   DEVICE_MODEL := TS-7022
-  IMAGE_SIZE := 5952k
-  CVIMG_KERNEL_BURN_ADDR := 0x30000
-  CVIMG_LOADER_START_ADDR := 0x80A00000
-  CVIMG_CUSTOM_SIGNATURE := KM70
-  IMAGES := sysupgrade.bin kernel.bin rootfs.bin full.bin tftp-factory.bin
+  IMAGE_SIZE := 6208k
+  IMAGES := sysupgrade.bin kernel.bin rootfs.bin full.bin
   IMAGE/sysupgrade.bin := ts7022-full | append-metadata
   IMAGE/full.bin := ts7022-full
-  IMAGE/tftp-factory.bin := ts7022-tftp
 endef
 TARGET_DEVICES += transerv_ts7022

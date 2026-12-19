@@ -14,8 +14,8 @@ not read by Linux; its length field at +8 is only used by the bootloader.
 import struct
 import sys
 
-KERNEL_PART = 0x240000
-ROOTFS_FLASH = 0x270000
+KERNEL_PART = 0x280000
+ROOTFS_FLASH = 0x320000
 
 
 def sum16(data):
@@ -27,7 +27,7 @@ def main():
         sys.exit("usage: ts7022-tftp-image.py <full.bin> <output>")
     full = open(sys.argv[1], "rb").read()
     sig, load, burn, klen = struct.unpack(">4sIII", full[:16])
-    if sig != b"KM70" or burn != 0x30000 or load != 0x80A00000:
+    if sig != b"KM70" or burn != 0xA0000 or load != 0x80A00000:
         sys.exit("not a TS-7022 full.bin: %r load=%#x burn=%#x" %
                  (sig, load, burn))
     if 16 + klen > KERNEL_PART or sum16(full[16:16 + klen]) != 0:

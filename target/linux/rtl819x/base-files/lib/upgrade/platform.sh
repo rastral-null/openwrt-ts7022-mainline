@@ -3,13 +3,18 @@
 # sysupgrade support for the TRANSERV TS-7022.
 #
 # sysupgrade.bin is full.bin followed by fwtool metadata:
-#   0x000000  cvimg-wrapped kernel, padded with 0xff to the kernel partition end
-#   K         rootfs squashfs with the bootloader checksum trailer
+#   0x000000  U-Boot FIT image (Linux + DTB), padded with 0xff to 0x280000
+#   0x280000  rootfs squashfs with the bootloader checksum trailer
+#
+# New MTD layout: u-boot-spl 0x0..0x20000, factory 0x20000..0x30000 (RO),
+# u-boot 0x30000..0xa0000, kernel 0xa0000..0x320000 (0x280000), rootfs
+# 0x320000..0x6b0000 (0x390000), rootfs_data 0x6b0000..0x1000000.
 #
 # The flash layout separates the root filesystem from rootfs_data, so the
 # configuration is stored in rootfs_data and not behind the rootfs image.
 # The kernel is invalidated first and written last: an interrupted upgrade
-# leaves no valid kernel and the board can be recovered via TFTP/UART.
+# leaves no valid kernel and the board can be recovered via the UART prompt
+# and a RAM-loaded U-Boot.
 
 REQUIRE_IMAGE_METADATA=1
 
@@ -18,10 +23,10 @@ REQUIRE_IMAGE_METADATA=1
 platform_vars() {
 	case "$(board_name)" in
 	transerv,ts7022)
-		KERNEL_SIZE=$((0x240000))
+		KERNEL_SIZE=$((0x280000))
 		ROOTFS_SIZE=$((0x390000))
-		MAGIC="4b4d3730"
-		SIG="KM70"
+		MAGIC="d00dfeed"
+		SIG="FIT"
 		MODEL="transerv_ts7022"
 		;;
 	*)
@@ -37,7 +42,7 @@ platform_image_size() {
 
 platform_check_image() {
 	local img="$1"
-	local size magic burn sq
+	local size magic sq
 
 	[ "$#" -gt 1 ] && return 1
 
@@ -48,15 +53,8 @@ platform_check_image() {
 
 	magic=$(get_magic_long "$img")
 	[ "$magic" = "$MAGIC" ] || {
-		v "Not a $SIG image: no $SIG kernel header (got $magic)."
+		v "Not a $SIG image: no FIT kernel header (got $magic)."
 		v "Use openwrt-*-$MODEL-squashfs-sysupgrade.bin."
-		return 1
-	}
-
-	# Kernel burn address from the cvimg header (bytes 8..11) must be 0x30000.
-	burn=$(dd if="$img" bs=1 skip=8 count=4 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')
-	[ "$burn" = "00030000" ] || {
-		v "Kernel burn address $burn is not 00030000 - wrong image."
 		return 1
 	}
 
